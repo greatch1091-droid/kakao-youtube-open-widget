@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>유튜브 외부 브라우저 열기</title>
+  <style>
+    :root {
+      --border: #e6e6e6;
+      --text: #1f1f1f;
+      --muted: #666;
+      --bg: #ffffff;
+      --soft: #f5f5f5;
+      --primary: #111111;
+      --primary-text: #ffffff;
+      --danger: #b42318;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      background: transparent;
+      color: var(--text);
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 8px;
+    }
+
+    .box {
+      width: 100%;
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--bg);
+      text-align: center;
+    }
+
+    .title {
+      margin: 0 0 8px;
+      font-size: 18px;
+      font-weight: 800;
+      line-height: 1.35;
+    }
+
+    .notice {
+      margin: 0 0 14px;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--muted);
+      word-break: keep-all;
+    }
+
+    .error {
+      color: var(--danger);
+      font-weight: 700;
+    }
+
+    .btn {
+      width: 100%;
+      min-height: 48px;
+      padding: 13px 16px;
+      border: 0;
+      border-radius: 13px;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .primary {
+      background: var(--primary);
+      color: var(--primary-text);
+    }
+
+    .secondary {
+      margin-top: 9px;
+      background: var(--soft);
+      color: var(--text);
+    }
+
+    .manual {
+      display: none;
+      margin-top: 13px;
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--soft);
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--muted);
+      text-align: left;
+      word-break: keep-all;
+    }
+
+    .url {
+      margin-top: 8px;
+      padding: 10px;
+      border-radius: 10px;
+      background: #fff;
+      border: 1px solid var(--border);
+      font-size: 12px;
+      line-height: 1.45;
+      color: #333;
+      word-break: break-all;
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="box" aria-label="유튜브 외부 브라우저 열기">
+      <h1 class="title">이번 주 영상 보기</h1>
+      <p id="notice" class="notice">영상 링크를 확인하고 있습니다.</p>
+
+      <button id="openBtn" class="btn primary" type="button">
+        외부 브라우저로 영상 열기
+      </button>
+
+      <button id="copyBtn" class="btn secondary" type="button">
+        영상 주소 복사하기
+      </button>
+
+      <div id="manual" class="manual">
+        버튼이 작동하지 않으면 카카오톡 화면 오른쪽 위의 메뉴에서
+        <strong>브라우저에서 열기</strong>를 선택하거나, 아래 주소를 복사해
+        크롬·사파리에서 열어주세요.
+        <div id="urlBox" class="url"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /*
+      사용법:
+      https://YOUR_ID.github.io/kakao-youtube-open-widget/?u=https://youtu.be/영상주소
+
+      관리자에게는 유튜브 '공유' 버튼으로 복사한 링크를
+      u= 뒤에 그대로 붙여넣으라고 안내하면 됩니다.
+    */
+
+    function getRawYoutubeUrl() {
+      // URLSearchParams를 쓰면 유튜브 주소 안의 &list=, &t= 등이 잘릴 수 있어서
+      // u= 뒤의 내용을 통째로 가져옵니다.
+      const search = window.location.search || "";
+      const marker = "u=";
+      const index = search.indexOf(marker);
+
+      if (index === -1) return "";
+
+      let value = search.slice(index + marker.length);
+
+      // 혹시 앞에 ?가 남아 있으면 제거
+      if (value.startsWith("?")) value = value.slice(1);
+
+      try {
+        value = decodeURIComponent(value);
+      } catch (e) {
+        // 이미 일반 URL이면 그대로 사용합니다.
+      }
+
+      return value.trim();
+    }
+
+    function isYoutubeUrl(url) {
+      try {
+        const parsed = new URL(url);
+        const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+
+        return (
+          host === "youtube.com" ||
+          host === "m.youtube.com" ||
+          host === "youtu.be" ||
+          host === "youtube-nocookie.com"
+        );
+      } catch (e) {
+        return false;
+      }
+    }
+
+    const targetUrl = getRawYoutubeUrl();
+    const isKakaoInApp = /KAKAOTALK/i.test(navigator.userAgent);
+
+    const notice = document.getElementById("notice");
+    const openBtn = document.getElementById("openBtn");
+    const copyBtn = document.getElementById("copyBtn");
+    const manual = document.getElementById("manual");
+    const urlBox = document.getElementById("urlBox");
+
+    function setDisabled(disabled) {
+      openBtn.disabled = disabled;
+      copyBtn.disabled = disabled;
+    }
+
+    if (!targetUrl) {
+      notice.innerHTML = '<span class="error">영상 링크가 아직 설정되지 않았습니다.</span>';
+      setDisabled(true);
+    } else if (!isYoutubeUrl(targetUrl)) {
+      notice.innerHTML = '<span class="error">유튜브 링크만 사용할 수 있습니다.</span>';
+      urlBox.textContent = targetUrl;
+      manual.style.display = "block";
+      setDisabled(true);
+    } else {
+      if (isKakaoInApp) {
+        notice.textContent =
+          "카카오톡 안에서 영상이 잘 열리지 않으면 아래 버튼을 눌러 외부 브라우저에서 열어주세요.";
+      } else {
+        notice.textContent =
+          "아래 버튼을 눌러 이번 주 영상을 열어주세요.";
+      }
+
+      urlBox.textContent = targetUrl;
+    }
+
+    openBtn.addEventListener("click", function () {
+      if (!targetUrl || !isYoutubeUrl(targetUrl)) return;
+
+      manual.style.display = "block";
+
+      if (isKakaoInApp) {
+        // 비공식 스킴이므로 환경에 따라 실패할 수 있습니다.
+        window.location.href =
+          "kakaotalk://web/openExternal?url=" + encodeURIComponent(targetUrl);
+      } else {
+        window.location.href = targetUrl;
+      }
+    });
+
+    copyBtn.addEventListener("click", async function () {
+      if (!targetUrl || !isYoutubeUrl(targetUrl)) return;
+
+      try {
+        await navigator.clipboard.writeText(targetUrl);
+        alert("영상 주소가 복사되었습니다.");
+      } catch (e) {
+        window.prompt("아래 주소를 복사해 주세요.", targetUrl);
+      }
+
+      manual.style.display = "block";
+    });
+  </script>
+</body>
+</html>
